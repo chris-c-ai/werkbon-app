@@ -206,8 +206,9 @@ tr.clickable:hover td{background:var(--actum-light);cursor:pointer;}
   .tarief-grid{grid-template-columns:1fr 1fr;}
   .wz-head,.wz-row{grid-template-columns:1fr 80px 36px;}
   .drawer{width:100%;}
+  .drawer th,.drawer td{padding-left:0!important;padding-right:6px!important;font-size:12px!important;}
   .form-grid.three{grid-template-columns:1fr 1fr;}
-  table th:nth-child(4),table td:nth-child(4){display:none;}
+  #th-technicus,.td-technicus{display:none;}
 }
 </style>
 </head>
@@ -309,7 +310,7 @@ tr.clickable:hover td{background:var(--actum-light);cursor:pointer;}
         <div>
           <div style="display:flex;align-items:center;gap:12px">
             <button class="btn btn-ghost btn-sm" onclick="showPage('werkbonnen')">← Terug</button>
-            <div class="topbar-title">Nieuwe werkbon</div>
+            <div class="topbar-title" id="form-titel">Nieuwe werkbon</div>
           </div>
           <div class="topbar-sub">Vul alle gegevens in en laat de klant ondertekenen</div>
         </div>
@@ -326,7 +327,7 @@ tr.clickable:hover td{background:var(--actum-light);cursor:pointer;}
             <div class="form-grid three">
               <div class="field"><label>Datum</label><input type="date" id="f-datum"></div>
               <div class="field"><label>Status</label>
-                <select id="f-status">
+                <select id="f-status" onchange="setStatus(this.value)">
                   <option value="open">Open</option>
                   <option value="in_uitvoering">In uitvoering</option>
                   <option value="afgerond">Afgerond</option>
@@ -338,7 +339,7 @@ tr.clickable:hover td{background:var(--actum-light);cursor:pointer;}
           <div class="card card-pad">
             <div class="card-title">🏢 Klantgegevens</div>
             <div class="form-grid">
-              <div class="field"><label>Bedrijfsnaam *</label><input type="text" id="f-bedrijf" placeholder="Bedrijf NV"></div>
+              <div class="field"><label>Bedrijfsnaam *</label><input type="text" id="f-bedrijf" list="klanten-lijst" autocomplete="off" placeholder="Kies of typ een klant" onchange="kiesKlant()"><datalist id="klanten-lijst"></datalist></div>
               <div class="field"><label>Contactpersoon</label><input type="text" id="f-contact" placeholder="Jan Janssen"></div>
             </div>
             <div class="form-grid">
@@ -399,7 +400,7 @@ tr.clickable:hover td{background:var(--actum-light);cursor:pointer;}
             <div class="card-title">📍 Locatie</div>
             <div id="locatie-status" style="font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px">
               <span id="locatie-tekst">Locatie wordt bepaald…</span>
-              <button class="btn btn-ghost btn-sm" onclick="bepaalLocatie()">↻ Vernieuwen</button>
+              <button class="btn btn-ghost btn-sm" id="btn-locatie" onclick="bepaalLocatie()">↻ Vernieuwen</button>
             </div>
             <div id="locatie-detail" class="hidden" style="margin-top:8px;font-size:12px;color:var(--muted);font-family:var(--mono)"></div>
           </div>
@@ -507,6 +508,15 @@ tr.clickable:hover td{background:var(--actum-light);cursor:pointer;}
         <div class="totalen-row grand"><span>Totaal incl. btw</span><span id="d-incl">—</span></div>
       </div>
     </div>
+    <div class="card card-pad">
+      <div class="card-title">✅ Status wijzigen</div>
+      <div class="status-btns">
+        <button class="status-btn" id="ds-open" onclick="wijzigStatus('open')">⏳ Open</button>
+        <button class="status-btn" id="ds-in_uitvoering" onclick="wijzigStatus('in_uitvoering')">⚙️ In uitvoering</button>
+        <button class="status-btn" id="ds-afgerond" onclick="wijzigStatus('afgerond')">✓ Afgerond</button>
+      </div>
+    </div>
+    <button class="btn btn-ghost" id="d-bewerk" style="width:100%;justify-content:center;margin-bottom:10px" onclick="bewerkBon()">✏️ Werkbon bewerken</button>
     <div style="display:flex;gap:10px">
       <button class="btn btn-ghost" style="flex:1;justify-content:center" onclick="printWerkbon(currentDrawerBon)">🖨️ PDF / Afdrukken</button>
       <button class="btn btn-primary" style="flex:1;justify-content:center" onclick="alert('E-mail — binnenkort beschikbaar')">✉ Versturen</button>
@@ -565,11 +575,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 window.onerror=function(msg,src,line){alert('JS Error: '+msg+' (lijn '+line+')');return false;};
 const{createClient}=supabase;
-const sb=createClient(
-  'https://dynecuzppyvjftuzqgrc.supabase.co',
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5bmVjdXpwcHl2amZ0dXpxZ3JjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg2MDQ1MTgsImV4cCI6MjA5NDE4MDUxOH0.wPLxeAruvmNSGKDp_Jz0jw9VuGejq_t3qzobiB6j3hY'
-);
-let currentUser=null,alleWerkbonnen=[],alleTarieven=[],huidigStatus='afgerond',sigData=null,wzTeller=0,bonLocatie=null;
+const SB_URL='https://dynecuzppyvjftuzqgrc.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5bmVjdXpwcHl2amZ0dXpxZ3JjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg2MDQ1MTgsImV4cCI6MjA5NDE4MDUxOH0.wPLxeAruvmNSGKDp_Jz0jw9VuGejq_t3qzobiB6j3hY';
+const sb=createClient(SB_URL,SB_KEY);
+let currentUser=null,alleWerkbonnen=[],alleTarieven=[],alleKlanten=[],huidigStatus='afgerond',sigData=null,wzTeller=0,bonLocatie=null,formBonId=null,bewerkModus=false;
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const normNaam=t=>(t||'').trim().toLowerCase();
 const fmtEur=n=>`€\u00a0${(+n||0).toFixed(2).replace('.',',')}`;
 const fmtDate=d=>d?new Date(d).toLocaleDateString('nl-BE'):'';
 const fmtDateTime=d=>d?new Date(d).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
@@ -586,8 +597,9 @@ async function doLogin(){
   btn.textContent='Aanmelden…';btn.disabled=true;errEl.classList.add('hidden');
   const{data,error}=await sb.auth.signInWithPassword({email,password:ww});
   if(error){errEl.textContent=error.message;errEl.classList.remove('hidden');btn.textContent='Aanmelden';btn.disabled=false;return;}
-  const{data:p}=await sb.from('users').select('*').eq('id',data.user.id).single();
-  currentUser=p||{id:data.user.id,naam:email,email,rol:'technicus'};initApp();
+  const{data:p,error:pe}=await sb.from('users').select('*').eq('id',data.user.id).maybeSingle();
+  if(!p){await sb.auth.signOut();errEl.textContent=pe?'Aanmelden lukt nu niet: '+pe.message:'Deze login heeft geen toegang tot de werkbonnen. Vraag een beheerder om je toe te voegen.';errEl.classList.remove('hidden');btn.textContent='Aanmelden';btn.disabled=false;return;}
+  currentUser=p;initApp();
 }
 async function doLogout(){
   await sb.auth.signOut();currentUser=null;
@@ -618,9 +630,20 @@ function initApp(){
   document.getElementById('app-screen').classList.remove('hidden');
   document.getElementById('f-datum').value=new Date().toISOString().split('T')[0];
   document.getElementById('f-technicus').value=currentUser.naam;
-  laadTarieven().then(()=>laadWerkbonnen());
+  laadTarieven().then(()=>laadWerkbonnen());laadKlanten();
 }
 
+async function laadKlanten(){
+  const{data}=await sb.from('klanten').select('*').order('bedrijfsnaam');alleKlanten=data||[];
+  document.getElementById('klanten-lijst').innerHTML=alleKlanten.map(k=>`<option value="${esc(k.bedrijfsnaam)}">${esc(k.adres)}</option>`).join('');
+}
+const klantVelden={contactpersoon:'f-contact',email:'f-email',telefoon:'f-tel',adres:'f-adres'};
+const zoekKlant=()=>alleKlanten.find(k=>normNaam(k.bedrijfsnaam)===normNaam(document.getElementById('f-bedrijf').value));
+function kiesKlant(){
+  const k=zoekKlant();if(!k)return;
+  document.getElementById('f-bedrijf').value=k.bedrijfsnaam;
+  for(const[veld,id]of Object.entries(klantVelden))document.getElementById(id).value=k[veld]||'';
+}
 async function laadTarieven(){const{data}=await sb.from('tarieven').select('*').order('naam');alleTarieven=data||[];}
 async function renderTarieven(){
   await laadTarieven();
@@ -678,9 +701,10 @@ async function delTarief(id){
 
 async function laadWerkbonnen(){
   const isAdmin=currentUser.rol==='admin'||currentUser.rol==='manager';
-  let q=sb.from('werkbonnen').select('*,klant:klanten(*),technicus:users(*),werkzaamheden(*),handtekening:handtekeningen(sig_storage_path)').order('aangemaakt_op',{ascending:false});
+  let q=sb.from('werkbonnen').select('*,klant:klanten(*),technicus:users(*),werkzaamheden(*),handtekening:handtekeningen(sig_storage_path,ondertekend_op)').order('aangemaakt_op',{ascending:false});
   if(!isAdmin)q=q.eq('technicus_id',currentUser.id);
-  const{data}=await q;alleWerkbonnen=data||[];renderLijst();
+  const{data,error}=await q;if(error){alert('Werkbonnen laden mislukt: '+error.message);return;}
+  alleWerkbonnen=data||[];renderLijst();
 }
 function renderLijst(){
   const zoek=document.getElementById('zoek-input').value.toLowerCase();
@@ -702,7 +726,7 @@ function renderLijst(){
         <div>${fmtDate(b.datum)}</div>
         <div style="font-size:11px;color:var(--faint)">${b.aangemaakt_op?fmtDateTime(b.aangemaakt_op):''}</div>
       </td>
-      ${isAdmin?`<td>${b.technicus?.naam||'—'}</td>`:''}
+      ${isAdmin?`<td class="td-technicus">${b.technicus?.naam||'—'}</td>`:''}
       <td><span class="badge ${statusClass[b.status]}">${statusLabel[b.status]}</span></td>
       <td style="text-align:right;font-family:var(--mono);font-weight:600">${fmtEur(tot.incl)}</td>
       <td style="text-align:right">${b.handtekening?'<span style="color:var(--teal);font-size:13px;font-weight:700">✓</span>':''} ${b.latitude?'<span title="'+( b.locatie_naam||b.latitude+","+b.longitude)+'" style="font-size:13px">📍</span>':''}</td>
@@ -719,7 +743,8 @@ function showPage(naam){
   if(naam==='gebruikers')laadGebruikers();
 }
 function showNieuwForm(){
-  resetNieuwForm();showPage('nieuw');showTab(0);setTimeout(initSig,100);
+  formBonId=crypto.randomUUID();bewerkModus=false;document.getElementById('form-titel').textContent='Nieuwe werkbon';laadKlanten();
+  resetNieuwForm();showPage('nieuw');showTab(0);
   bonLocatie=null;
   // Locatie alvast bepalen op de achtergrond
   bepaalLocatie();
@@ -734,7 +759,48 @@ function resetNieuwForm(){
   document.getElementById('sig-status-txt').textContent='Teken hieronder ter bevestiging van de uitgevoerde werken';
   document.getElementById('locatie-tekst').textContent='Locatie wordt bepaald…';
   document.getElementById('locatie-detail').classList.add('hidden');
+  document.getElementById('btn-locatie').classList.remove('hidden');
 }
+// Bestaande bon openen in het formulier
+function bewerkBon(){
+  const bon=currentDrawerBon;if(!bon)return;
+  if(bon.handtekening&&!confirm('Deze bon is al ondertekend. Als je de wijziging opslaat, vervalt de handtekening en moet de klant opnieuw tekenen.\n\nWil je enkel de status aanpassen? Gebruik dan de statusknoppen.\n\nToch bewerken?'))return;
+  closeDrawer();resetNieuwForm();laadKlanten();
+  formBonId=bon.id;bewerkModus=true;
+  document.getElementById('form-titel').textContent=bon.bonnummer;
+  const zet=(id,v)=>document.getElementById(id).value=v||'';
+  zet('f-datum',bon.datum);zet('f-technicus',bon.technicus?.naam);zet('f-bedrijf',bon.klant?.bedrijfsnaam);
+  for(const[veld,id]of Object.entries(klantVelden))zet(id,bon.klant?.[veld]);
+  zet('f-probleem',bon.probleemomschrijving);zet('f-materialen',bon.materialen);zet('f-opmerkingen',bon.opmerkingen_klant);
+  setStatus(bon.status);
+  document.getElementById('locatie-tekst').textContent=bon.locatie_naam?'📍 '+bon.locatie_naam:(bon.latitude?'📍 '+bon.latitude+', '+bon.longitude:'Geen locatie bij deze bon');
+  document.getElementById('btn-locatie').classList.add('hidden');
+  const wz=[...(bon.werkzaamheden||[])].sort((a,b)=>a.omschrijving.localeCompare(b.omschrijving));
+  if(wz.length){document.getElementById('dag-tbody').innerHTML='';dagTeller=0;wz.forEach(vulDagRij);}
+  showPage('nieuw');showTab(0);
+}
+// Zet een bewaarde regel ("2026-05-19 07:00-17:00 — tekst") terug in de velden
+function vulDagRij(w){
+  addDagRij();
+  const tr=document.getElementById('dag-tbody').lastElementChild,zet=(k,v)=>tr.querySelector(k).value=v;
+  const m=/^(\d{4}-\d\d-\d\d) (\d\d:\d\d)?-(\d\d:\d\d)?(?: — ([\s\S]*))?$/.exec(w.omschrijving||'');
+  if(m){
+    zet('.dag-datum',m[1]);zet('.dag-start',m[2]||'');zet('.dag-stop',m[3]||'');zet('.dag-omschr',m[4]||'');
+    if(m[2]&&m[3]&&+w.uren>0)zet('.dag-pauze',Math.max(0,Math.round((berekenUren(m[2],m[3],0)-w.uren)*60)));
+  }else{zet('.dag-start','');zet('.dag-stop','');zet('.dag-omschr',w.omschrijving==='Dag'?'':w.omschrijving);}
+  const sel=tr.querySelector('.dag-tarief'),opt=[...sel.options].find(o=>o.value!==''&&+o.value===+w.uurtarief);
+  if(opt)sel.value=opt.value;
+  else if(+w.uurtarief>0){sel.value='custom';sel.dispatchEvent(new Event('change'));tr.querySelector('.dag-tarief-custom').value=w.uurtarief;}
+  herbereken();
+}
+function toonDrawerStatus(s){['open','in_uitvoering','afgerond'].forEach(k=>document.getElementById('ds-'+k).className='status-btn'+(s===k?' sel-'+k:''));}
+async function wijzigStatus(s){
+  const bon=currentDrawerBon;if(!bon||bon.status===s)return;
+  const{data,error}=await sb.from('werkbonnen').update({status:s}).eq('id',bon.id).select('id');
+  if(error||!data?.length){alert('Status niet gewijzigd: '+(error?.message||'geen toegang tot deze bon'));return;}
+  await laadWerkbonnen();if(alleWerkbonnen.some(b=>b.id===bon.id))openDrawer(bon.id);
+}
+
 function showTab(n){
   [0,1,2].forEach(i=>{document.getElementById(`tab-${i}`).classList.toggle('hidden',i!==n);document.querySelectorAll('.tab-btn')[i].classList.toggle('active',i===n);});
   if(n===2)setTimeout(initSig,50);
@@ -841,6 +907,7 @@ let sigCtx,sigDrawing=false,sigLast=[0,0];
 function initSig(){
   const c=document.getElementById('sig-canvas');c.width=c.offsetWidth||500;c.height=180;
   sigCtx=c.getContext('2d');sigCtx.strokeStyle='#1A2332';sigCtx.lineWidth=2;sigCtx.lineCap='round';sigCtx.lineJoin='round';
+  if(sigData){const im=new Image();im.onload=()=>sigCtx.drawImage(im,0,0,c.width,c.height);im.src=sigData;}
   c.onmousedown=e=>{sigDrawing=true;sigLast=sPos(e,c);};
   c.onmousemove=e=>{if(!sigDrawing)return;sDraw(e,c);};
   c.onmouseup=()=>{sigDrawing=false;sSave();};c.onmouseleave=()=>{sigDrawing=false;};
@@ -854,36 +921,40 @@ function sSave(){sigData=document.getElementById('sig-canvas').toDataURL();docum
 function clearSig(){sigCtx.clearRect(0,0,document.getElementById('sig-canvas').width,180);sigData=null;document.getElementById('sig-status-txt').textContent='Teken hieronder ter bevestiging van de uitgevoerde werken';}
 
 async function saveBon(){
-  const btn=document.getElementById('save-btn');btn.textContent='⟳ Opslaan…';btn.disabled=true;
+  const btn=document.getElementById('save-btn'),val=id=>document.getElementById(id).value.trim();
+  btn.textContent='⟳ Opslaan…';btn.disabled=true;
   try{
-    let klantId=null;
-    const bedrijf=document.getElementById('f-bedrijf').value;
-    if(bedrijf){
-      const{data:k,error:ke}=await sb.from('klanten').insert({bedrijfsnaam:bedrijf,contactpersoon:document.getElementById('f-contact').value,email:document.getElementById('f-email').value,adres:document.getElementById('f-adres').value,telefoon:document.getElementById('f-tel').value}).select().single();
-      if(ke)throw new Error('Klant: '+ke.message);klantId=k?.id;
-    }
-    const{data:nr,error:ne}=await sb.rpc('next_bonnummer');if(ne)throw new Error('Bonnummer: '+ne.message);
-    const bonData={bonnummer:nr,technicus_id:currentUser.id,klant_id:klantId,datum:document.getElementById('f-datum').value,probleemomschrijving:document.getElementById('f-probleem').value,materialen:document.getElementById('f-materialen').value,opmerkingen_klant:document.getElementById('f-opmerkingen').value,status:huidigStatus};
-    if(bonLocatie){bonData.latitude=bonLocatie.lat;bonData.longitude=bonLocatie.lng;bonData.locatie_naam=bonLocatie.naam||null;}
-    const{data:bon,error:be}=await sb.from('werkbonnen').insert(bonData).select().single();
-    if(be)throw new Error('Werkbon: '+be.message);
-    const wzData=[];
+    if(!val('f-bedrijf')){showTab(0);throw new Error('Vul een bedrijfsnaam in.');}
+    if(!val('f-datum')){showTab(0);throw new Error('Vul een datum in.');}
+    const regels=[];
     document.querySelectorAll('#dag-tbody tr').forEach(tr=>{
-      const datum=tr.querySelector('.dag-datum')?.value;
-      const omschr=tr.querySelector('.dag-omschr')?.value||'';
-      const start=tr.querySelector('.dag-start')?.value;
-      const stop=tr.querySelector('.dag-stop')?.value;
-      const pauze=parseFloat(tr.querySelector('.dag-pauze')?.value)||0;
-      const uren=berekenUren(start,stop,pauze);
-      const tEl=tr.querySelector('.dag-tarief')||tr.querySelector('.dag-tarief-custom');
-      const uurtarief=tEl?.tagName==='SELECT'?parseFloat(tEl.value)||0:parseFloat(tEl?.value)||0;
+      const datum=tr.querySelector('.dag-datum').value,omschr=tr.querySelector('.dag-omschr').value.trim();
+      const start=tr.querySelector('.dag-start').value,stop=tr.querySelector('.dag-stop').value;
+      const uren=berekenUren(start,stop,parseFloat(tr.querySelector('.dag-pauze').value)||0);
+      const uurtarief=parseFloat((tr.querySelector('.dag-tarief')||tr.querySelector('.dag-tarief-custom')).value)||0;
+      if(uren>0&&!datum){showTab(1);throw new Error('Vul bij elke dag met uren een datum in.');}
       const label=datum?datum+' '+start+'-'+stop+(omschr?' — '+omschr:''):omschr;
-      if(uren>0||omschr)wzData.push({werkbon_id:bon.id,omschrijving:label||'Dag',uren,uurtarief});
+      if(uren>0||omschr)regels.push({omschrijving:label,uren,uurtarief});
     });
-    if(wzData.length)await sb.from('werkzaamheden').insert(wzData);
-    if(sigData){try{const b64=sigData.split(',')[1];const by=atob(b64);const arr=new Uint8Array(by.length);for(let i=0;i<by.length;i++)arr[i]=by.charCodeAt(i);const blob=new Blob([arr],{type:'image/png'});const pad=`handtekeningen/${bon.id}.png`;await sb.storage.from('werkbon-bestanden').upload(pad,blob,{contentType:'image/png'});await sb.from('handtekeningen').insert({werkbon_id:bon.id,sig_storage_path:pad});}catch(se){console.warn('Sig:',se);}}
+    const klant={bedrijfsnaam:val('f-bedrijf')};
+    for(const[veld,id]of Object.entries(klantVelden))klant[veld]=val(id);
+    const bestaand=zoekKlant();
+    if(bestaand&&Object.keys(klantVelden).some(v=>(bestaand[v]||'')!==klant[v]))
+      klant.bijwerken=confirm('De gegevens van '+bestaand.bedrijfsnaam+' wijken af van wat bewaard is.\n\nOK = klantgegevens bijwerken voor alle bonnen\nAnnuleren = de bewaarde gegevens behouden');
+    const bon={datum:val('f-datum'),probleemomschrijving:val('f-probleem'),materialen:val('f-materialen'),opmerkingen_klant:val('f-opmerkingen'),status:huidigStatus};
+    if(bonLocatie){bon.latitude=bonLocatie.lat;bon.longitude=bonLocatie.lng;bon.locatie_naam=bonLocatie.naam||null;}
+    // Eerst het beeld van de handtekening; lukt dat niet, dan wordt er niets bewaard
+    let pad=null;
+    if(sigData){
+      const blob=await(await fetch(sigData)).blob();
+      pad=`handtekeningen/${formBonId}-${Date.now()}.png`;
+      const{error}=await sb.storage.from('werkbon-bestanden').upload(pad,blob,{contentType:'image/png'});
+      if(error)throw new Error('Handtekening niet bewaard: '+error.message);
+    }
+    const{error}=await sb.rpc('bewaar_werkbon',{p_id:formBonId,p_bon:bon,p_klant:klant,p_regels:regels,p_handtekening:pad});
+    if(error)throw new Error(error.message);
     showPage('werkbonnen');
-  }catch(e){alert('Fout: '+e.message);}
+  }catch(e){alert('De werkbon is NIET opgeslagen: '+e.message+'\n\nJe gegevens staan nog in het formulier. Probeer opnieuw.');}
   btn.textContent='✓ Werkbon opslaan';btn.disabled=false;
 }
 
@@ -905,6 +976,7 @@ function openDrawer(id){
   document.getElementById('d-excl').textContent=fmtEur(tot.excl);
   document.getElementById('d-btw').textContent=fmtEur(tot.btw);
   document.getElementById('d-incl').textContent=fmtEur(tot.incl);
+  toonDrawerStatus(bon.status);
   document.getElementById('drawer-overlay').classList.remove('hidden');
 }
 function closeDrawer(e){if(!e||e.target===document.getElementById('drawer-overlay'))document.getElementById('drawer-overlay').classList.add('hidden');}
@@ -961,8 +1033,11 @@ async function bepaalLocatie(){
 }
 
 // ── PDF PRINT ────────────────────────────────────────────────
-function printWerkbon(bon){
+async function printWerkbon(bon){
   if(!bon)return;
+  const win=window.open('','_blank');if(!win){alert('Sta pop-ups toe om de werkbon af te drukken.');return;}
+  let sigUrl='';
+  if(bon.handtekening?.sig_storage_path){const{data}=await sb.storage.from('werkbon-bestanden').createSignedUrl(bon.handtekening.sig_storage_path,3600);sigUrl=data?.signedUrl||'';}
   const wz=bon.werkzaamheden||[];
   const tot=calcTot(wz);
   const wzRijen=wz.map(w=>`
@@ -973,7 +1048,6 @@ function printWerkbon(bon){
       <td style="text-align:right">€ ${((+w.uren)*(+w.uurtarief)).toFixed(2)}</td>
     </tr>`).join('');
 
-  const win=window.open('','_blank');
   win.document.write(`<!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -1077,7 +1151,7 @@ ${bon.materialen?`
 
 <div class="sig-section">
   <div class="section-title">Handtekening klant</div>
-  ${bon.handtekening?'<div style="font-size:13px;color:#065F46;font-weight:600">✓ Digitaal ondertekend op '+fmtDateTime(bon.handtekening.ondertekend_op||bon.aangemaakt_op)+'</div>':'<div class="sig-box"></div>'}
+  ${sigUrl?`<img src="${sigUrl}" alt="Handtekening klant" style="max-height:110px;max-width:100%;display:block;margin-bottom:6px">`:''}${bon.handtekening?'<div style="font-size:13px;color:#065F46;font-weight:600">✓ Digitaal ondertekend op '+fmtDateTime(bon.handtekening.ondertekend_op||bon.aangemaakt_op)+'</div>':'<div class="sig-box"></div>'}
 </div>
 
 ${bon.opmerkingen_klant?`
@@ -1153,7 +1227,9 @@ async function saveGebruiker(){
       // Nieuwe gebruiker aanmaken via Supabase Auth Admin API
       if(!ww||ww.length<8){throw new Error('Wachtwoord moet minstens 8 tekens zijn.');}
       // Gebruik de Edge Function of directe signup
-      const{data,error}=await sb.auth.signUp({
+      // Aparte verbinding, zodat de beheerder zelf ingelogd blijft
+      const tijdelijk=createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'werkbon-nieuwe-gebruiker'}});
+      const{data,error}=await tijdelijk.auth.signUp({
         email,password:ww,
         options:{data:{naam}}
       });
@@ -1175,7 +1251,8 @@ async function saveGebruiker(){
 
 async function delGebruiker(id,naam){
   if(!confirm(naam+' verwijderen?'))return;
-  await sb.from('users').delete().eq('id',id);
+  const{error}=await sb.from('users').delete().eq('id',id);
+  if(error)alert('Niet verwijderd: '+(error.code==='23503'?naam+' heeft nog werkbonnen op zijn naam.':error.message));
   laadGebruikers();
 }
 
